@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BookFinder - Search Books</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { max-width: 1200px; margin: auto; }
+        .search-bar { display: flex; gap: 10px; margin-bottom: 20px; }
+        input, select, button { padding: 10px; font-size: 16px; }
+        button { background-color: #007bff; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        .results { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 20px; }
+        .book { background: white; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); position: relative; }
+        .book img { max-width: 100%; height: 200px; object-fit: cover; }
+        .book h3 { margin: 10px 0; }
+        .book p { margin: 5px 0; }
+        .favorite-btn { position: absolute; top: 10px; right: 10px; background: #ffcc00; color: black; border: none; padding: 5px; cursor: pointer; }
+        .pagination { text-align: center; margin-top: 20px; }
+        .pagination button { margin: 0 5px; }
+        .recommendations { margin-bottom: 30px; background: #e9ecef; padding: 15px; border-radius: 8px; }
+        .rec-books { display: flex; gap: 15px; overflow-x: auto; }
+        .rec-book { min-width: 200px; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>BookFinder</h1>
+        <p>Search for books by title, author, subject, or ISBN. Powered by Open Library.</p>
+        
+        <!-- New: Recommended Books Section -->
+        <div class="recommendations">
+            <h2>Recommended for You: Quantum Physics Essentials</h2>
+            <div class="rec-books">
+                <div class="rec-book">
+                    <img src="https://covers.openlibrary.org/b/id/123456-M.jpg" alt="Cover" style="width: 100px; height: 150px;">
+                    <p><strong>Introduction to Quantum Mechanics</strong> by David J. Griffiths</p>
+                    <a href="https://openlibrary.org/works/OL8008880W" target="_blank">View</a>
+                </div>
+                <div class="rec-book">
+                    <img src="https://covers.openlibrary.org/b/id/789012-M.jpg" alt="Cover" style="width: 100px; height: 150px;">
+                    <p><strong>In Search of Schrödinger's Cat</strong> by John Gribbin</p>
+                    <a href="https://openlibrary.org/works/OL7645738W" target="_blank">View</a>
+                </div>
+                <div class="rec-book">
+                    <img src="https://covers.openlibrary.org/b/id/345678-M.jpg" alt="Cover" style="width: 100px; height: 150px;">
+                    <p><strong>Quantum Mechanics: The Theoretical Minimum</strong> by Leonard Susskind</p>
+                    <a href="https://openlibrary.org/works/OL33140796W" target="_blank">View</a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="search-bar">
+            <input type="text" id="query" placeholder="Enter search term (e.g., Harry Potter)">
+            <select id="searchType">
+                <option value="title">Title</option>
+                <option value="author">Author</option>
+                <option value="subject">Subject</option>
+                <option value="isbn">ISBN</option>
+            </select>
+            <button onclick="searchBooks()">Search</button>
+        </div>
+        <div id="results" class="results"></div>
+        <div id="pagination" class="pagination"></div>
+    </div>
+
+    <script>
+        let currentPage = 1;
+        let currentQuery = '';
+        let currentType = '';
+        let favorites = JSON.parse(localStorage.getItem('favorites')) || [];
+
+        async function searchBooks(page = 1) {
+            const query = document.getElementById('query').value.trim();
+            const type = document.getElementById('searchType').value;
+            if (!query) return alert('Please enter a search term.');
+
+            currentQuery = query;
+            currentType = type;
+            currentPage = page;
+
+            const url = `https://openlibrary.org/search.json?${type}=${encodeURIComponent(query)}&page=${page}&limit=20`;
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                displayResults(data.docs, data.num_found);
+                displayPagination(data.num_found, page);
+            } catch (error) {
+                console.error('Error fetching data:', error);
+                document.getElementById('results').innerHTML = '<p>Error loading results. Try again.</p>';
+            }
+        }
+
+        function displayResults(books, total) {
+            const resultsDiv = document.getElementById('results');
+            if (books.length === 0) {
+                resultsDiv.innerHTML = '<p>No books found.</p>';
+                return;
+            }
+            resultsDiv.innerHTML = books.map(book => {
+                const isFavorite = favorites.some(fav => fav.key === book.key);
+                return `
+                    <div class="book">
+                        <button class="favorite-btn" onclick="toggleFavorite('${book.key}', '${book.title}', '${book.author_name ? book.author_name[0] : 'Unknown'}')">
+                            ${isFavorite ? '★' : '☆'}
+                        </button>
+                        <img src="${book.cover_i ? `https://covers.openlibrary.org/b/id/${book.cover_i}-M.jpg` : 'https://via.placeholder.com/150x200?text=No+Cover'}" alt="Book Cover">
+                        <h3>${book.title}</h3>
+                        <p><strong>Author:</strong> ${book.author_name ? book.author_name.join(', ') : 'Unknown'}</p>
+                        <p><strong>First Published:</strong> ${book.first_publish_year || 'N/A'}</p>
+                        <p><strong>Publisher:</strong> ${book.publisher ? book.publisher[0] : 'N/A'}</p>
+                        <a href="https://openlibrary.org${book.key}" target="_blank">View on Open Library</a>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function toggleFavorite(key, title, author) {
+            const index = favorites.findIndex(fav => fav.key === key);
+            if (index > -1) {
+                favorites.splice(index, 1);
+            } else {
+                favorites.push({ key, title, author });
+            }
+            localStorage.setItem('favorites', JSON.stringify(favorites));
+            searchBooks(currentPage); // Refresh to update stars
+        }
+
+        function displayPagination(total, currentPage) {
+            const paginationDiv = document.getElementById('pagination');
+            const totalPages = Math.ceil(total / 20);
+            if (totalPages <= 1) {
+                paginationDiv.innerHTML = '';
+                return;
+            }
+            let buttons = '';
+            if (currentPage > 1) buttons += `<button onclick="searchBooks(${currentPage - 1})">Previous</button>`;
+            for (let i = Math.max(1, currentPage - 2); i <= Math.min(totalPages, currentPage + 2); i++) {
+                buttons += `<button onclick="searchBooks(${i})" ${i === currentPage ? 'disabled' : ''}>${i}</button>`;
+            }
+            if (currentPage < totalPages) buttons += `<button onclick="searchBooks(${currentPage + 1})">Next</button>`;
+            paginationDiv.innerHTML = buttons;
+        }
+    </script>
+</body>
+</html>
